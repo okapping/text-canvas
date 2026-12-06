@@ -1,0 +1,181 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  color: #202124;
+  font-family: system-ui, sans-serif;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: #f5f6f8;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px 14px;
+  border-bottom: 1px solid #d9dce1;
+  background: #fff;
+}
+
+.title {
+  margin-right: 12px;
+  white-space: nowrap;
+}
+
+.tools {
+  display: flex;
+  gap: 4px;
+}
+
+button {
+  padding: 7px 11px;
+  border: 1px solid #d0d4da;
+  border-radius: 6px;
+  background: #fff;
+  color: #202124;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #f1f3f5;
+}
+
+button.active {
+  border-color: #4677e8;
+  background: #eaf0ff;
+  color: #2458ce;
+}
+
+.color-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.color-picker input {
+  width: 34px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid #d0d4da;
+  border-radius: 5px;
+  background: #fff;
+}
+
+.drawing-menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.drawing-menu summary {
+  padding: 7px 10px;
+  border: 1px solid #d0d4da;
+  border-radius: 6px;
+  background: #fff;
+  color: #202124;
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.drawing-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.drawing-menu summary::after {
+  margin-left: 8px;
+  content: "▾";
+}
+
+.drawing-menu[open] summary {
+  border-color: #4677e8;
+}
+
+.drawing-menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 10;
+  display: grid;
+  gap: 4px;
+  min-width: 240px;
+  padding: 6px;
+  border: 1px solid #d0d4da;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 15%);
+}
+
+.drawing-menu-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  color: #202124;
+  text-align: left;
+}
+
+.drawing-menu-list button.selected {
+  border-color: #4677e8;
+  background: #eaf0ff;
+}
+
+.drawing-menu-label {
+  white-space: nowrap;
+}
+
+.drawing-menu-preview {
+  color: #202124;
+  font-family: monospace;
+  line-height: 1.2;
+  text-align: right;
+  white-space: pre;
+}
+
+.workspace {
+  flex: 1;
+  overflow: auto;
+  padding: 20px;
+}
+
+canvas {
+  display: block;
+  width: 1600px;
+  height: 1000px;
+  border: 1px solid #d9dce1;
+  background: #fff;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.status {
+  padding: 8px 14px;
+  border-top: 1px solid #d9dce1;
+  background: #fff;
+  color: #666;
+  font-size: 13px;
+}
