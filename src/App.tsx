@@ -5,6 +5,7 @@ import "./App.css";
 type Tool = "text" | "rect" | "line" | "eraser";
 type RectStyle = "plus" | "asterisk" | "hash" | "at";
 type Point = { x: number; y: number };
+type EraserSize = 1 | 3 | 5;
 
 type MenuOption = {
   value: string;
@@ -103,6 +104,54 @@ function getRectangleChar(
   if (isHorizontalEdge) return "-";
   return "|";
 }
+function getRectangleEdge(
+  point: Point,
+  start: Point,
+  end: Point,
+): "horizontal" | "vertical" | "corner" {
+  const left = Math.min(start.x, end.x);
+  const right = Math.max(start.x, end.x);
+  const top = Math.min(start.y, end.y);
+  const bottom = Math.max(start.y, end.y);
+
+  const isHorizontalEdge = point.y === top || point.y === bottom;
+  const isVerticalEdge = point.x === left || point.x === right;
+
+  if (isHorizontalEdge && isVerticalEdge) return "corner";
+  if (isHorizontalEdge) return "horizontal";
+  return "vertical";
+}
+
+function mergeRectangleChar(
+  existingChar: string,
+  newChar: string,
+  point: Point,
+  start: Point,
+  end: Point,
+): string {
+  const newEdge = getRectangleEdge(point, start, end);
+
+  // 既存の交点は交点のままにする。
+  if (existingChar === "+") return "+";
+
+  // 縦線と横線が交わる場合だけ「+」にする。
+  if (
+    (newEdge === "horizontal" && existingChar === "|") ||
+    (newEdge === "vertical" && existingChar === "-")
+  ) {
+    return "+";
+  }
+
+  // 縦線どうし・横線どうしの重なりは、既存の線を維持する。
+  if (
+    (newEdge === "vertical" && existingChar === "|") ||
+    (newEdge === "horizontal" && existingChar === "-")
+  ) {
+    return existingChar;
+  }
+
+  return newChar;
+}
 
 function getAutoLineChar(points: Point[], index: number): string {
   const previous = points[Math.max(0, index - 1)];
@@ -151,10 +200,10 @@ function setTextAt(
   return next;
 }
 
-function isAsciiFrameChar(char: string): boolean {
-  return char === "+" || char === "-" || char === "|" ||
-    char === "*" || char === "#" || char === "@";
-}
+// function isAsciiFrameChar(char: string): boolean {
+//   return char === "+" || char === "-" || char === "|" ||
+//     char === "*" || char === "#" || char === "@";
+// }
 
 function DrawingMenu({
   title,
@@ -187,7 +236,8 @@ function DrawingMenu({
             }}
           >
             <span className="drawing-menu-label">{option.label}</span>
-            <code className="drawing-menu-preview">{option.preview}</code>
+            {/* <code className="drawing-menu-preview">{option.preview}</code> */}
+            <pre className="drawing-menu-preview">{option.preview}</pre>
           </button>
         ))}
       </div>
@@ -210,6 +260,7 @@ function App() {
   const [dragStart, setDragStart] = useState<Point | null>(null);
   const [dragEnd, setDragEnd] = useState<Point | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [eraserSize, setEraserSize] = useState<EraserSize>(1);
 
   const getPointFromPointer = (
     event: PointerEvent<HTMLCanvasElement>,
@@ -228,9 +279,14 @@ function App() {
   const erasePoints = (points: Point[]) => {
     setDocumentText((current) => {
       let next = [...current];
+      const radius = Math.floor(eraserSize / 2);
 
       for (const point of points) {
-        next = setTextAt(next, point.x, point.y, " ");
+        for (let y = point.y - radius; y <= point.y + radius; y++) {
+          for (let x = point.x - radius; x <= point.x + radius; x++) {
+            next = setTextAt(next, x, y, " ");
+          }
+        }
       }
 
       return next;
@@ -248,21 +304,21 @@ function App() {
     context.fillRect(0, 0, canvas.width, canvas.height);
 
     // グリッドは配置補助用で、作品データには含まない。
-    context.strokeStyle = "#eeeeee";
-    context.lineWidth = 1;
-    context.beginPath();
+    // context.strokeStyle = "#eeeeee";
+    // context.lineWidth = 1;
+    // context.beginPath();
 
-    for (let x = 0; x <= canvas.width; x += CELL_WIDTH) {
-      context.moveTo(x, 0);
-      context.lineTo(x, canvas.height);
-    }
+    // for (let x = 0; x <= canvas.width; x += CELL_WIDTH) {
+    //   context.moveTo(x, 0);
+    //   context.lineTo(x, canvas.height);
+    // }
 
-    for (let y = 0; y <= canvas.height; y += CELL_HEIGHT) {
-      context.moveTo(0, y);
-      context.lineTo(canvas.width, y);
-    }
+    // for (let y = 0; y <= canvas.height; y += CELL_HEIGHT) {
+    //   context.moveTo(0, y);
+    //   context.lineTo(canvas.width, y);
+    // }
 
-    context.stroke();
+    // context.stroke();
 
     // 作品データのテキストを描画する。
     context.font = `${CELL_HEIGHT - 4}px monospace`;
@@ -277,14 +333,16 @@ function App() {
 
     // 文字入力位置を表示する。
     if (tool === "text" && cursor) {
+      const cursorX = cursor.x * CELL_WIDTH + 1;
+      const top = cursor.y * CELL_HEIGHT + 2;
+      const bottom = (cursor.y + 1) * CELL_HEIGHT - 2;
+
+      context.beginPath();
       context.strokeStyle = "#4677e8";
       context.lineWidth = 2;
-      context.strokeRect(
-        cursor.x * CELL_WIDTH + 1,
-        cursor.y * CELL_HEIGHT + 1,
-        CELL_WIDTH - 2,
-        CELL_HEIGHT - 2,
-      );
+      context.moveTo(cursorX, top);
+      context.lineTo(cursorX, bottom);
+      context.stroke();
     }
 
     // 四角形プレビュー。
@@ -375,7 +433,14 @@ function App() {
           const newChar = getRectangleChar(point, dragStart, end, rectStyle);
 
           // 既存のASCII枠文字との交点は + にする。
-          const finalChar = isAsciiFrameChar(existingChar) ? "+" : newChar;
+          // const finalChar = isAsciiFrameChar(existingChar) ? "+" : newChar;
+          const finalChar = mergeRectangleChar(
+            existingChar,
+            newChar,
+            point,
+            dragStart,
+            end,
+          );
 
           next = setTextAt(next, point.x, point.y, finalChar);
         }
@@ -587,6 +652,21 @@ function App() {
               },
             ]}
           />
+        )}
+        {tool === "eraser" && (
+          <label className="toolbar-select">
+            サイズ
+            <select
+              value={eraserSize}
+              onChange={(event) =>
+                setEraserSize(Number(event.target.value) as EraserSize)
+              }
+            >
+              <option value={1}>小</option>
+              <option value={3}>中</option>
+              <option value={5}>大</option>
+            </select>
+          </label>
         )}
 
         <label className="color-picker">

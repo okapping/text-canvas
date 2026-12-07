@@ -149,10 +149,17 @@ button.active {
 }
 
 .drawing-menu-preview {
+  display: block;
+  margin: 0;
+  padding: 4px 6px;
+  overflow: visible;
   color: #202124;
-  font-family: monospace;
+  background: #f5f6f8;
+  border-radius: 4px;
+  font-family: "Courier New", monospace;
+  font-size: 13px;
   line-height: 1.2;
-  text-align: right;
+  text-align: left;
   white-space: pre;
 }
 
@@ -178,4 +185,20 @@ canvas {
   background: #fff;
   color: #666;
   font-size: 13px;
+}
+
+.toolbar-select {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.toolbar-select select {
+  padding: 6px 8px;
+  border: 1px solid #d0d4da;
+  border-radius: 6px;
+  background: #fff;
+  color: #202124;
+  font: inherit;
 }

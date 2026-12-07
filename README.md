@@ -1,76 +1,66 @@
-# hello
-# React + TypeScript + Vite
+# Text Canvas
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+文字を使ってASCIIアートを描ける、ブラウザー上で動作する描画ツールです。ReactとHTML Canvasを使って描画し、作品データは行ごとの文字列として管理します。
 
-Currently, two official plugins are available:
+## 主な機能
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **文字ツール**：キャンバスをクリックした位置から文字を入力できます。
+  - Backspaceで文字を削除できます。
+  - Enterで次の行へ移動し、クリックした位置のX座標から入力を続けます。
+  - スペースキー入力中のページスクロールを防ぎます。
+- **四角形ツール**：標準枠、アスタリスク枠、シャープ枠、アットマーク枠を描画できます。
+- **線ツール**：傾きに合わせて文字を選ぶ自動モードや、横線・縦線・斜線などを指定して描画できます。
+- **消しゴムツール**：クリックまたはドラッグで文字を消せます。
+- **プレビュー色の変更**
+- **全消去**
+- **TXT出力**：描画内容を `.txt` ファイルとして保存できます。
 
-## React Compiler
+## 操作方法
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+1. ツールバーから文字、四角形、線、消しゴムのいずれかを選びます。
+2. 四角形ツールまたは線ツールでは、メニューから描画スタイルを選択できます。
+3. キャンバス上でクリックまたはドラッグして操作します。
+4. 「TXT出力」を押すと、作品をテキストファイルとして保存できます。
 
-## Expanding the ESLint configuration
+## キャンバス仕様
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+- キャンバスサイズ：**1600 × 1000 px**
+- 文字セル：**幅16 × 高さ24 px**
+- 文字セルの座標を基準に描画します。
+- キャンバスには現在、セルごとの縦横グリッド線を表示しています。
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+## データ構造
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+作品は、1行につき1つの文字列を持つ `string[]` として管理します。セル単位のデータを文字列として保持することで、将来的にVS Code拡張機能などへ移植しやすい構造にしています。
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## 技術構成
 
+- Vite
+- React
+- TypeScript
+- HTML Canvas
+- ESLint
+
+## 開発
+
+依存パッケージをインストールして、開発サーバーを起動します。
+
+```bash
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+ビルドとビルド結果のプレビューには、次のコマンドを使います。
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## GitHub Pagesへのデプロイ
+GitHub Pagesで公開するには、`vite.config.ts`の`base`をリポジトリ名に合わせて設定し、`.github/workflows/deploy.yml`にデプロイ用のGitHub Actionsワークフローを用意します。
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
+## 今後の改善予定
+- 既存の四角形と新しく描く四角形が縦線・横線で交差した場合に、交点を + にする。縦線どうしの重なりは縦線のままにする。
+- 文字ツールのカーソルを四角形ではなく、セル左端の縦線にする。
+- セルを囲むグリッド線をなくし、テキスト入力欄に近い見た目にする。
+- 消しゴムのサイズを選択できるようにする。
+- 四角形や線のスタイルメニューのプレビュー表示を改善する。
+- 戻る・進む（Undo・Redo）機能を追加する。
+- エディターの左端に行番号を表示する。
+- 日本語入力（IME）に対応する。
