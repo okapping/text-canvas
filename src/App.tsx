@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import "./App.css";
 
-type Tool = "text" | "rect" | "line" | "eraser";
+type Tool = "text" | "pen" | "rect" | "line" | "eraser";
 type RectStyle = "plus" | "asterisk" | "hash" | "at";
 type Point = { x: number; y: number };
 type EraserSize = 1 | 3 | 5;
@@ -18,11 +18,11 @@ const CELL_HEIGHT = 24;
 const CANVAS_WIDTH = 1600;
 const CANVAS_HEIGHT = 1000;
 
-// ここが作品データ。セルオブジェクトではなく、行ごとのテキストとして保持する。
 function makeEmptyDocument(): string[] {
   return [""];
 }
 
+/** 2点間のセルを並べる。線ツールと、ポインター移動間の隙間補完で使う。 */
 function drawLine(start: Point, end: Point): Point[] {
   const points: Point[] = [];
   let x = start.x;
@@ -87,7 +87,6 @@ function getRectangleChar(
   end: Point,
   style: RectStyle,
 ): string {
-  // 同じ枠スタイルの文字を使い、交差した時だけ + にする。
   if (style === "asterisk") return "*";
   if (style === "hash") return "#";
   if (style === "at") return "@";
@@ -104,6 +103,7 @@ function getRectangleChar(
   if (isHorizontalEdge) return "-";
   return "|";
 }
+
 function getRectangleEdge(
   point: Point,
   start: Point,
@@ -122,6 +122,44 @@ function getRectangleEdge(
   return "vertical";
 }
 
+/** 描画文字の優先度。交差判定は優先度より先に行う。 */
+function getCharPriority(char: string): number {
+  if (char === " ") return 0;
+
+  if (char === "-" || char === "|" || char === "/" || char === "\\") {
+    return 1;
+  }
+
+  if (char === "+") return 2;
+
+  if (char === "*" || char === "#" || char === "@") {
+    return 3;
+  }
+
+  if (char === "." || char === "," || char === ":") {
+    return 1;
+  }
+
+  return 1;
+}
+
+function mergeDrawingChar(existingChar: string, newChar: string): string {
+  if (existingChar === " ") return newChar;
+
+  if (
+    (existingChar === "-" && newChar === "|") ||
+    (existingChar === "|" && newChar === "-")
+  ) {
+    return "+";
+  }
+
+  const existingPriority = getCharPriority(existingChar);
+  const newPriority = getCharPriority(newChar);
+
+  return newPriority < existingPriority ? existingChar : newChar;
+}
+
+/** 四角形同士の重なりを、標準枠の縦横方向に応じて処理する。 */
 function mergeRectangleChar(
   existingChar: string,
   newChar: string,
@@ -131,10 +169,8 @@ function mergeRectangleChar(
 ): string {
   const newEdge = getRectangleEdge(point, start, end);
 
-  // 既存の交点は交点のままにする。
   if (existingChar === "+") return "+";
 
-  // 縦線と横線が交わる場合だけ「+」にする。
   if (
     (newEdge === "horizontal" && existingChar === "|") ||
     (newEdge === "vertical" && existingChar === "-")
@@ -142,7 +178,6 @@ function mergeRectangleChar(
     return "+";
   }
 
-  // 縦線どうし・横線どうしの重なりは、既存の線を維持する。
   if (
     (newEdge === "vertical" && existingChar === "|") ||
     (newEdge === "horizontal" && existingChar === "-")
@@ -150,7 +185,7 @@ function mergeRectangleChar(
     return existingChar;
   }
 
-  return newChar;
+  return mergeDrawingChar(existingChar, newChar);
 }
 
 function getAutoLineChar(points: Point[], index: number): string {
@@ -200,11 +235,6 @@ function setTextAt(
   return next;
 }
 
-// function isAsciiFrameChar(char: string): boolean {
-//   return char === "+" || char === "-" || char === "|" ||
-//     char === "*" || char === "#" || char === "@";
-// }
-
 function DrawingMenu({
   title,
   value,
@@ -236,7 +266,6 @@ function DrawingMenu({
             }}
           >
             <span className="drawing-menu-label">{option.label}</span>
-            {/* <code className="drawing-menu-preview">{option.preview}</code> */}
             <pre className="drawing-menu-preview">{option.preview}</pre>
           </button>
         ))}
@@ -248,17 +277,20 @@ function DrawingMenu({
 function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const lastEraserPointRef = useRef<Point | null>(null);
+  const penStrokeRef = useRef<Point[]>([]);
 
   const [documentText, setDocumentText] =
     useState<string[]>(makeEmptyDocument);
   const [tool, setTool] = useState<Tool>("text");
   const [color, setColor] = useState("#202124");
+  const [penChar, setPenChar] = useState(".");
   const [rectStyle, setRectStyle] = useState<RectStyle>("plus");
   const [lineChar, setLineChar] = useState("auto");
   const [cursor, setCursor] = useState<Point | null>(null);
   const [textStartX, setTextStartX] = useState(0);
   const [dragStart, setDragStart] = useState<Point | null>(null);
   const [dragEnd, setDragEnd] = useState<Point | null>(null);
+  const [penStroke, setPenStroke] = useState<Point[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [eraserSize, setEraserSize] = useState<EraserSize>(1);
 
@@ -266,6 +298,7 @@ function App() {
     event: PointerEvent<HTMLCanvasElement>,
   ): Point => {
     const canvas = canvasRef.current!;
+
     const bounds = canvas.getBoundingClientRect();
     const canvasX = (event.clientX - bounds.left) * (canvas.width / bounds.width);
     const canvasY = (event.clientY - bounds.top) * (canvas.height / bounds.height);
@@ -277,14 +310,17 @@ function App() {
   };
 
   const erasePoints = (points: Point[]) => {
+    const radius = Math.floor(eraserSize / 2);
+
     setDocumentText((current) => {
       let next = [...current];
-      const radius = Math.floor(eraserSize / 2);
 
       for (const point of points) {
         for (let y = point.y - radius; y <= point.y + radius; y++) {
           for (let x = point.x - radius; x <= point.x + radius; x++) {
-            next = setTextAt(next, x, y, " ");
+            if (x >= 0 && y >= 0) {
+              next = setTextAt(next, x, y, " ");
+            }
           }
         }
       }
@@ -303,23 +339,6 @@ function App() {
     context.fillStyle = "#ffffff";
     context.fillRect(0, 0, canvas.width, canvas.height);
 
-    // グリッドは配置補助用で、作品データには含まない。
-    // context.strokeStyle = "#eeeeee";
-    // context.lineWidth = 1;
-    // context.beginPath();
-
-    // for (let x = 0; x <= canvas.width; x += CELL_WIDTH) {
-    //   context.moveTo(x, 0);
-    //   context.lineTo(x, canvas.height);
-    // }
-
-    // for (let y = 0; y <= canvas.height; y += CELL_HEIGHT) {
-    //   context.moveTo(0, y);
-    //   context.lineTo(canvas.width, y);
-    // }
-
-    // context.stroke();
-
     // 作品データのテキストを描画する。
     context.font = `${CELL_HEIGHT - 4}px monospace`;
     context.textBaseline = "top";
@@ -331,7 +350,7 @@ function App() {
       }
     });
 
-    // 文字入力位置を表示する。
+    // 文字カーソルをセル左端の縦線として表示する。
     if (tool === "text" && cursor) {
       const cursorX = cursor.x * CELL_WIDTH + 1;
       const top = cursor.y * CELL_HEIGHT + 2;
@@ -351,15 +370,29 @@ function App() {
       context.fillStyle = color;
 
       for (const point of points) {
+        const existingChar = getTextAt(documentText, point.x, point.y);
+        const newChar = getRectangleChar(
+          point,
+          dragStart,
+          dragEnd,
+          rectStyle,
+        );
+
         context.fillText(
-          getRectangleChar(point, dragStart, dragEnd, rectStyle),
+          mergeRectangleChar(
+            existingChar,
+            newChar,
+            point,
+            dragStart,
+            dragEnd,
+          ),
           point.x * CELL_WIDTH,
           point.y * CELL_HEIGHT + 2,
         );
       }
     }
 
-    // 線プレビュー。
+    // 線ツールのプレビュー。始点と終点を結ぶ直線を表示する。
     if (isDragging && dragStart && dragEnd && tool === "line") {
       const points = drawLine(dragStart, dragEnd);
       context.fillStyle = color;
@@ -372,6 +405,21 @@ function App() {
         );
       });
     }
+
+    // ペンのプレビュー。ポインター移動に沿った点列を表示する。
+    if (isDragging && tool === "pen") {
+      context.fillStyle = color;
+
+      for (const point of penStroke) {
+        const existingChar = getTextAt(documentText, point.x, point.y);
+
+        context.fillText(
+          mergeDrawingChar(existingChar, penChar),
+          point.x * CELL_WIDTH,
+          point.y * CELL_HEIGHT + 2,
+        );
+      }
+    }
   }, [
     color,
     cursor,
@@ -380,6 +428,8 @@ function App() {
     dragStart,
     isDragging,
     lineChar,
+    penChar,
+    penStroke,
     rectStyle,
     tool,
   ]);
@@ -393,14 +443,20 @@ function App() {
       return;
     }
 
+    event.currentTarget.setPointerCapture(event.pointerId);
     setIsDragging(true);
     setDragStart(point);
     setDragEnd(point);
-    event.currentTarget.setPointerCapture(event.pointerId);
 
     if (tool === "eraser") {
       lastEraserPointRef.current = point;
       erasePoints([point]);
+    }
+
+    if (tool === "pen") {
+      // ペンは始点・終点を結ぶのではなく、実際の移動経路を記録する。
+      penStrokeRef.current = [point];
+      setPenStroke([point]);
     }
   };
 
@@ -408,6 +464,28 @@ function App() {
     if (!isDragging) return;
 
     const point = getPointFromPointer(event);
+
+    if (tool === "pen") {
+      const previous = penStrokeRef.current.at(-1);
+
+      if (!previous) {
+        penStrokeRef.current = [point];
+        setPenStroke([point]);
+        return;
+      }
+
+      if (previous.x === point.x && previous.y === point.y) return;
+
+      // ポインターイベント間で飛ばしたセルだけ補完する。
+      // 描画全体を始点から終点への直線にはしない。
+      const connectingPoints = drawLine(previous, point).slice(1);
+      const nextStroke = [...penStrokeRef.current, ...connectingPoints];
+
+      penStrokeRef.current = nextStroke;
+      setPenStroke(nextStroke);
+      return;
+    }
+
     setDragEnd(point);
 
     if (tool === "eraser") {
@@ -430,10 +508,13 @@ function App() {
 
         for (const point of points) {
           const existingChar = getTextAt(next, point.x, point.y);
-          const newChar = getRectangleChar(point, dragStart, end, rectStyle);
+          const newChar = getRectangleChar(
+            point,
+            dragStart,
+            end,
+            rectStyle,
+          );
 
-          // 既存のASCII枠文字との交点は + にする。
-          // const finalChar = isAsciiFrameChar(existingChar) ? "+" : newChar;
           const finalChar = mergeRectangleChar(
             existingChar,
             newChar,
@@ -456,16 +537,52 @@ function App() {
         let next = [...current];
 
         points.forEach((point, index) => {
+          const newChar = getLineChar(points, index, lineChar);
+          const existingChar = getTextAt(next, point.x, point.y);
+
           next = setTextAt(
             next,
             point.x,
             point.y,
-            getLineChar(points, index, lineChar),
+            mergeDrawingChar(existingChar, newChar),
           );
         });
 
         return next;
       });
+    }
+
+    if (tool === "pen") {
+      const finalPenStroke = [...penStrokeRef.current];
+      const lastPoint = finalPenStroke.at(-1);
+
+      // pointerup位置が最後のpointermove位置と異なる場合も描画に含める。
+      if (!lastPoint || lastPoint.x !== end.x || lastPoint.y !== end.y) {
+        const connectingPoints = lastPoint
+          ? drawLine(lastPoint, end).slice(1)
+          : [end];
+
+        finalPenStroke.push(...connectingPoints);
+      }
+
+      setDocumentText((current) => {
+        let next = [...current];
+
+        for (const point of finalPenStroke) {
+          const existingChar = getTextAt(next, point.x, point.y);
+          next = setTextAt(
+            next,
+            point.x,
+            point.y,
+            mergeDrawingChar(existingChar, penChar),
+          );
+        }
+
+        return next;
+      });
+
+      penStrokeRef.current = [];
+      setPenStroke([]);
     }
 
     setIsDragging(false);
@@ -480,6 +597,33 @@ function App() {
 
       if (event.key === " ") {
         event.preventDefault();
+      }
+      if (
+        event.key === "ArrowLeft" ||
+        event.key === "ArrowRight" ||
+        event.key === "ArrowUp" ||
+        event.key === "ArrowDown"
+      ) {
+        event.preventDefault();
+
+        setCursor((current) => {
+          if (!current) return current;
+
+          switch (event.key) {
+            case "ArrowLeft":
+              return { ...current, x: Math.max(0, current.x - 1) };
+            case "ArrowRight":
+              return { ...current, x: current.x + 1 };
+            case "ArrowUp":
+              return { ...current, y: Math.max(0, current.y - 1) };
+            case "ArrowDown":
+              return { ...current, y: current.y + 1 };
+            default:
+              return current;
+          }
+        });
+
+        return;
       }
 
       if (event.key === "Enter") {
@@ -558,6 +702,13 @@ function App() {
           </button>
 
           <button
+            className={tool === "pen" ? "active" : ""}
+            onClick={() => setTool("pen")}
+          >
+            ペン
+          </button>
+
+          <button
             className={tool === "rect" ? "active" : ""}
             onClick={() => setTool("rect")}
           >
@@ -578,6 +729,27 @@ function App() {
             消しゴム
           </button>
         </div>
+
+        {tool === "pen" && (
+          <DrawingMenu
+            title="ペン文字"
+            value={penChar}
+            onChange={setPenChar}
+            options={[
+              { value: ".", label: "点", preview: ". . . ." },
+              { value: ",", label: "カンマ", preview: ", , , ," },
+              { value: ":", label: "コロン", preview: ": : : :" },
+              { value: "-", label: "横線", preview: "--------" },
+              { value: "|", label: "縦線", preview: "|\n|\n|" },
+              { value: "/", label: "右上がり", preview: "  /\n /\n/" },
+              { value: "\\", label: "右下がり", preview: "\\\n \\\n  \\" },
+              { value: "+", label: "交点", preview: "+" },
+              { value: "*", label: "アスタリスク", preview: "* * * *" },
+              { value: "#", label: "シャープ", preview: "# # # #" },
+              { value: "@", label: "アットマーク", preview: "@ @ @ @" },
+            ]}
+          />
+        )}
 
         {tool === "rect" && (
           <DrawingMenu
@@ -662,9 +834,9 @@ function App() {
                 setEraserSize(Number(event.target.value) as EraserSize)
               }
             >
-              <option value={1}>小</option>
-              <option value={3}>中</option>
-              <option value={5}>大</option>
+              <option value={1}>小（1×1）</option>
+              <option value={3}>中（3×3）</option>
+              <option value={5}>大（5×5）</option>
             </select>
           </label>
         )}
@@ -690,6 +862,7 @@ function App() {
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
           aria-label="テキストを編集するキャンバス"
         />
       </section>
@@ -699,7 +872,9 @@ function App() {
           ? "文字ツール：クリックして入力。Enterで次の行、Backspaceで戻る"
           : tool === "eraser"
             ? "消しゴム：クリックまたはドラッグして文字を消す"
-            : "ドラッグして描画"}
+            : tool === "pen"
+              ? `ペン：${penChar} を使って自由に描画`
+              : "ドラッグして描画"}
       </footer>
     </main>
   );
